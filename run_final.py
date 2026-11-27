@@ -55,6 +55,8 @@ def synthetic_interventions_for_alpha(alpha):
     reversed_ffn = dict(first, d_inner=[512, 256])
     reorder = []
     for cfg in (first, reversed_ffn):
+        caps = layer_capacities(cfg)
+        frac = preceding_fractions(caps)[1]
         reorder.append({
             'ffn_widths': cfg['d_inner'],
             'original_nsc': original_nsc(cfg),
@@ -62,6 +64,10 @@ def synthetic_interventions_for_alpha(alpha):
             'score': score(cfg, alpha),
             'position_control': position_control(cfg, alpha),
             'ablation': ablation(cfg),
+            'layer2_prefix_nsc': caps[0],
+            'layer2_fraction': frac,
+            'layer2_ffn_multiplier': 1.0 / (1.0 + alpha * frac),
+            'position_layer2_ffn_multiplier': 1.0 / (1.0 + alpha / len(caps)),
             **resource_estimate(cfg),
         })
 
@@ -75,6 +81,8 @@ def synthetic_interventions_for_alpha(alpha):
         suffix.append({
             'ffn_widths': cfg['d_inner'],
             'total_nsc': original_nsc(cfg),
+            'position_example': position_example(cfg),
+            'ablation': ablation(cfg),
             'layer2_prefix_nsc': caps[0],
             'layer2_fraction': frac,
             'layer2_ffn_multiplier': 1.0 / (1.0 + alpha * frac),
@@ -83,6 +91,7 @@ def synthetic_interventions_for_alpha(alpha):
             'layer2_attention': att,
             'score': score(cfg, alpha),
             'position_control': position_control(cfg, alpha),
+            **resource_estimate(cfg),
         })
     return {'alpha': alpha, 'reorder': reorder, 'suffix_intervention': suffix}
 
@@ -246,7 +255,8 @@ def run_study(final_eval_output=ROOT / 'final_results.json'):
                for k in final_keys)
 
     all_configs = [archive[k] for k in dev_keys + final_keys]
-    mechanism_alpha1 = check_mechanism(all_configs)
+    check_mechanism(all_configs)
+    mechanism_alpha1 = synthetic_interventions_for_alpha(1.0)
     mechanism_alpha2 = synthetic_interventions_for_alpha(ALPHA)
     print(f'PASS: mechanism checks and exact baseline recovery on all {len(all_configs)} archived designs.')
 
@@ -308,7 +318,21 @@ def run_study(final_eval_output=ROOT / 'final_results.json'):
 
 
 def print_summary(study):
-    """Print concise side-by-side ranking and selection summaries to stdout."""
+    """Print concise synthetic, ranking, and selection summaries to stdout."""
+    syn1 = study['synthetic_checks']['alpha_1']
+    syn2 = study['synthetic_checks']['alpha_2']
+    print('\n=== SYNTHETIC COUNTERFACTUAL CHECKS (d=128, H=4; unlabeled score checks) ===')
+    for r1, r2 in zip(syn1['reorder'], syn2['reorder']):
+        print(f"  2-layer reorder {r2['ffn_widths']}: S0={r2['original_nsc']:.3f}  "
+              f"Teach={r2['position_example']:.3f}  S1/Pos1={r1['score']:.3f}/{r1['position_control']:.3f}  "
+              f"S2/Pos2={r2['score']:.3f}/{r2['position_control']:.3f}  "
+              f"r2={r2['layer2_fraction']:.3f} (mult {r1['layer2_ffn_multiplier']:.3f}/{r2['layer2_ffn_multiplier']:.3f})")
+    for s1, s2 in zip(syn1['suffix_intervention'], syn2['suffix_intervention']):
+        print(f"  3-layer suffix  {s2['ffn_widths']}: S0={s2['total_nsc']:.3f}  "
+              f"Teach={s2['position_example']:.3f}  S1/Pos1={s1['score']:.3f}/{s1['position_control']:.3f}  "
+              f"S2/Pos2={s2['score']:.3f}/{s2['position_control']:.3f}  "
+              f"r2={s2['layer2_fraction']:.3f} (mult {s1['layer2_ffn_multiplier']:.3f}/{s2['layer2_ffn_multiplier']:.3f})")
+
     for split_name in ('development', 'final'):
         panel = study[split_name]
         ctrl_pairs = panel['ranking']['original_nsc']['size_controlled_pairs']['pairs']

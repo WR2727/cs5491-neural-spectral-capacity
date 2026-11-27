@@ -12,10 +12,15 @@ import argparse
 import json
 from pathlib import Path
 
-import matplotlib
-matplotlib.use('Agg')
-import matplotlib.pyplot as plt
-import numpy as np
+try:
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    import numpy as np
+except ImportError as exc:  # pragma: no cover - optional plotting dependency guard
+    raise SystemExit(
+        'Missing optional plotting dependency. Install via: pip install -r requirements-plot.txt'
+    ) from exc
 
 from nsc import layer_capacities
 from run_final import run_study
@@ -91,9 +96,9 @@ def plot_fig1_mechanism_and_ranking(study, archive, splits, outdir):
     ]
     methods = [
         ('original_nsc', 'Original NSC / Ablation', '#5C6B73'),
-        ('position_example', 'Starter Positional (l/L)', '#9DB4C0'),
+        ('position_example', r'Starter Positional ($\ell/L$)', '#9DB4C0'),
         ('student', 'Capacity Discount (Ours)', '#1D4ED8'),
-        ('position_control', 'Position Control ((l-1)/L)', '#D97706'),
+        ('position_control', r'Position Control ($(\ell-1)/L$)', '#D97706'),
     ]
     x = np.arange(len(categories))
     width = 0.19
@@ -114,16 +119,16 @@ def plot_fig1_mechanism_and_ranking(study, archive, splits, outdir):
             ax2.text(
                 bar.get_x() + bar.get_width() / 2.0,
                 val + 0.012,
-                f'{val:.3f}'[1:],
+                f'{val:.3f}',
                 ha='center',
                 va='bottom',
-                fontsize=6.6,
+                fontsize=6.3,
                 rotation=90,
             )
 
     ax2.set_xticks(x)
     ax2.set_xticklabels(categories, fontsize=8.0)
-    ax2.set_ylim(0.20, 1.24)
+    ax2.set_ylim(0.20, 1.30)
     ax2.set_yticks([0.2, 0.4, 0.6, 0.8, 1.0])
     ax2.set_ylabel(r"Kendall's $\tau_b$ vs. negative PPL ($\uparrow$)")
     ax2.set_title('(b) Cross-Width Gain vs. Size-Controlled Parity')
