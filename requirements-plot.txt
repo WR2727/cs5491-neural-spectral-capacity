@@ -1,0 +1,2 @@
+# Optional dependency used only by generate_figures.py to render PNG/PDF plots.
+matplotlib>=3.5
